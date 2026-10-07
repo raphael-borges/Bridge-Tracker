@@ -1,3 +1,5 @@
+// ficheiro: js/gtm-events.js
+
 document.addEventListener('submit', function (event) {
     var form = event.target;
 
@@ -7,13 +9,9 @@ document.addEventListener('submit', function (event) {
         return;
     }
 
-    // Evita submits duplos no mesmo form
     if (form.dataset.bridgeSubmitted === '1') return;
 
-    // Se o browser suportar, segura o submit até o push terminar
-    var submitter = event.submitter;
     var nativeSubmit = form.submit.bind(form);
-
     event.preventDefault();
     form.dataset.bridgeSubmitted = '1';
 
@@ -27,10 +25,8 @@ document.addEventListener('submit', function (event) {
         form_name: formName,
         form_id: form.getAttribute('id') || ''
     }).then(function () {
-        // Deixa o submit continuar (bypassa nosso próprio preventDefault)
         nativeSubmit();
     }).catch(function () {
         nativeSubmit();
     });
 });
-

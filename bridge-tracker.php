@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Bridge Tracker
  * Description: Gerenciador de pixels e APIs de conversão (Meta e GA4) com rastreamento de UTMs.
- * Version: 1.1.2
+ * Version: 1.2.0
  * Author: Raphael
  */
 
@@ -45,5 +45,6 @@ function bridge_options_page_html()
 
 // Carrega os módulos do plugin
 require_once plugin_dir_path(__FILE__) . 'modulo-gtm.php';
+require_once plugin_dir_path(__FILE__) . 'modulo-cf7-fallback.php';
 require_once plugin_dir_path(__FILE__) . 'modulo-facebook.php';
 require_once plugin_dir_path(__FILE__) . 'modulo-google-analytics.php';

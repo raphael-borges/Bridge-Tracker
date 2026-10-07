@@ -226,19 +226,23 @@ if (function_exists('wp_body_open')) {
 
 // ============================================================
 // 5. ENFILEIRAMENTO DOS SCRIPTS DE EVENTOS
+// ------------------------------------------------------------
+// CORREÇÃO: o enfileiramento NÃO depende mais do GTM container ID.
+// Os helpers carregam sempre que houver algum formulário marcado,
+// pois Meta CAPI e GA4 MP também dependem deles.
 // ============================================================
 function gtm_enqueue_event_scripts()
 {
-    $gtm_id = get_option('gtm_container_id');
-    if (empty($gtm_id)) return;
-
     $active_forms = get_option('bridge_active_forms', []);
     if (!is_array($active_forms)) $active_forms = [];
 
+    // Nada marcado → nada para rastrear
+    if (empty($active_forms)) return;
+
     $module_url = plugin_dir_url(__FILE__);
 
-    // 1. Helpers (sempre que houver algum módulo ativo — dependência de todos)
-    wp_register_script('gtm-helpers', $module_url . 'js/gtm-helpers.js', [], '1.1', true);
+    // 1. Helpers — dependência de TODOS os módulos (GTM, Meta, GA4, custom)
+    wp_register_script('gtm-helpers', $module_url . 'js/gtm-helpers.js', [], '2', true);
     wp_localize_script('gtm-helpers', 'bridge_settings', [
         'default_ddi'  => get_option('gtm_default_ddi', '55'),
         'disable_hash' => get_option('gtm_disable_hash', '0')
@@ -247,19 +251,22 @@ function gtm_enqueue_event_scripts()
 
     // 2. Genérico (só quando "generic" estiver marcado)
     if (in_array('generic', $active_forms, true)) {
-        wp_enqueue_script('gtm-events', $module_url . 'js/gtm-events.js', ['gtm-helpers'], '1.1', true);
+        wp_enqueue_script('gtm-events', $module_url . 'js/gtm-events.js', ['gtm-helpers'], '2', true);
     }
 
-    if (in_array('cf7', $active_forms, true) && function_exists('wpcf7')) {
-        wp_enqueue_script('gtm-cf7', $module_url . 'js/gtm-cf7.js', ['gtm-helpers'], '1.1', true);
+    // 3. Contact Form 7 — usa WPCF7_VERSION como detecção canônica
+    if (in_array('cf7', $active_forms, true) && defined('WPCF7_VERSION')) {
+        wp_enqueue_script('gtm-cf7', $module_url . 'js/gtm-cf7.js', ['gtm-helpers'], '2', true);
     }
 
+    // 4. WPForms
     if (in_array('wpforms', $active_forms, true) && class_exists('WPForms')) {
-        wp_enqueue_script('gtm-wpforms', $module_url . 'js/gtm-wpforms.js', ['gtm-helpers'], '1.1', true);
+        wp_enqueue_script('gtm-wpforms', $module_url . 'js/gtm-wpforms.js', ['gtm-helpers'], '2', true);
     }
 
+    // 5. Elementor Pro
     if (in_array('elementor', $active_forms, true) && defined('ELEMENTOR_PRO_VERSION')) {
-        wp_enqueue_script('gtm-elementor', $module_url . 'js/gtm-elementor.js', ['gtm-helpers'], '1.1', true);
+        wp_enqueue_script('gtm-elementor', $module_url . 'js/gtm-elementor.js', ['gtm-helpers'], '2', true);
     }
 }
 add_action('wp_enqueue_scripts', 'gtm_enqueue_event_scripts');
