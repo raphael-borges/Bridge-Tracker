@@ -1,0 +1,65 @@
+/* Bridge Tracker — painel */
+.bt-wrap { max-width: 1100px; }
+.bt-header h1 { display: flex; align-items: center; gap: 8px; }
+.bt-header p { margin: 4px 0 16px; color: #50575e; }
+.bt-version { font-size: 12px; font-weight: 400; color: #646970; background: #f0f0f1; border-radius: 10px; padding: 2px 8px; }
+
+.bt-tabs { margin-bottom: 0; }
+.bt-panel { background: #fff; border: 1px solid #c3c4c7; border-top: 0; padding: 8px 24px 24px; }
+.js .bt-panel:not(.is-active) { display: none; }
+.bt-panel .form-table th { width: 220px; }
+
+/* Selos */
+.bt-badge { display: inline-block; font-size: 11px; font-weight: 600; line-height: 1; padding: 4px 8px; border-radius: 10px; vertical-align: middle; margin-left: 6px; white-space: nowrap; }
+.bt-badge.is-on { background: #d1f0d8; color: #0a5c1f; }
+.bt-badge.is-off { background: #f0f0f1; color: #50575e; }
+.bt-badge.is-warn { background: #fcf0c3; color: #6b4e00; }
+
+/* Visão geral */
+.bt-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 16px 0 8px; }
+.bt-card { border: 1px solid #dcdcde; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; }
+.bt-card h3 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bt-card p { margin: 0 0 12px; color: #50575e; flex: 1; }
+.bt-link { text-decoration: none; font-weight: 600; }
+
+.bt-checks { margin: 8px 0 0; }
+.bt-checks li { padding: 8px 12px 8px 36px; border-radius: 4px; position: relative; margin-bottom: 6px; }
+.bt-checks li::before { position: absolute; left: 12px; font-weight: 700; }
+.bt-checks .is-ok { background: #edfaef; } .bt-checks .is-ok::before { content: "✓"; color: #0a5c1f; }
+.bt-checks .is-warn { background: #fcf9e8; } .bt-checks .is-warn::before { content: "!"; color: #996800; }
+.bt-checks .is-info { background: #f0f6fc; } .bt-checks .is-info::before { content: "i"; color: #2271b1; }
+
+/* Formulários */
+.bt-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin: 16px 0; }
+.bt-form-item { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #dcdcde; border-radius: 6px; padding: 12px; cursor: pointer; }
+.bt-form-item:hover { border-color: #2271b1; }
+.bt-form-item:has(input:checked) { border-color: #2271b1; background: #f6fbff; }
+.bt-form-item.is-missing:not(:has(input:checked)) { opacity: .7; }
+.bt-form-item input { margin-top: 2px; }
+.bt-form-item small { display: block; color: #646970; margin-top: 4px; }
+
+.bt-notice-inline { padding: 8px 12px; border-left: 4px solid; margin: 12px 0; }
+.bt-notice-inline.is-warn { border-color: #dba617; background: #fcf9e8; }
+.bt-notice-inline.is-info { border-color: #72aee6; background: #f0f6fc; }
+
+.bt-toggle { display: inline-flex; gap: 6px; align-items: center; }
+.bt-sub { margin-top: 10px; padding-left: 24px; }
+
+/* Segredos */
+.bt-secret { display: inline-flex; gap: 4px; align-items: center; }
+
+/* Diagnóstico */
+.bt-diagnostic-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.bt-test-result.is-ok { color: #0a5c1f; font-weight: 600; }
+.bt-test-result.is-error { color: #b32d2e; font-weight: 600; }
+.bt-log { background: #1d2327; color: #e0e0e0; padding: 12px; border-radius: 4px; max-height: 280px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; margin-top: 8px; }
+
+/* JS customizado */
+.bt-code { font-size: 13px; }
+.bt-panel .CodeMirror { border: 1px solid #dcdcde; height: 420px; }
+.bt-help { margin-top: 16px; }
+.bt-help summary { cursor: pointer; font-weight: 600; }
+
+/* Barra de salvar */
+.bt-savebar { position: sticky; bottom: 0; z-index: 10; background: #f0f0f1; padding: 12px 0; display: flex; gap: 12px; align-items: center; border-top: 1px solid #dcdcde; margin-top: 16px; }
+.bt-dirty { color: #996800; font-weight: 600; }

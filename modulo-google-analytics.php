@@ -1,72 +1,39 @@
 <?php
 
 /**
- * Módulo Google Analytics 4: Client-Side (gtag.js) e Server-Side (Measurement Protocol)
+ * Módulo Google Analytics 4: gtag.js (client-side) + Measurement Protocol (server-side).
  */
 
 if (!defined('ABSPATH')) exit;
 
-// 1. REGISTRA AS CONFIGURAÇÕES NO PAINEL
-function ga_register_settings()
+function ga_mp_is_configured()
 {
-    register_setting('gtm_options_group', 'ga_measurement_id', ['type' => 'string', 'default' => '']);
-    register_setting('gtm_options_group', 'ga_api_secret', ['type' => 'string', 'default' => '']);
-    register_setting('gtm_options_group', 'ga_enable_pageview_mp', ['type' => 'string', 'default' => '0']);
+    return get_option('ga_measurement_id') && get_option('ga_api_secret');
 }
-add_action('admin_init', 'ga_register_settings');
 
-function ga_settings_html()
+/** Envio pelo Measurement Protocol ligado no painel E com ID + API Secret preenchidos. */
+function ga_mp_enabled()
 {
-    $ga_id      = get_option('ga_measurement_id', '');
-    $ga_secret  = get_option('ga_api_secret', '');
-    $ga_pv_mp   = get_option('ga_enable_pageview_mp', '0');
-    $last_debug = get_option('ga_mp_last_debug', 'Nenhum envio do GA4 registrado ainda.');
-?>
-    <hr>
-    <h2>Integração Google Analytics 4 (Client + Measurement Protocol)</h2>
-    <table class="form-table">
-        <tr valign="top">
-            <th scope="row"><label for="ga_measurement_id">ID da Métrica (Measurement ID)</label></th>
-            <td>
-                <input type="text" id="ga_measurement_id" name="ga_measurement_id" value="<?php echo esc_attr($ga_id); ?>" placeholder="Ex: G-XXXXXXXXXX" class="regular-text" />
-            </td>
-        </tr>
-        <tr valign="top">
-            <th scope="row"><label for="ga_api_secret">Segredo da API (API Secret)</label></th>
-            <td>
-                <input type="password" id="ga_api_secret" name="ga_api_secret" value="<?php echo esc_attr($ga_secret); ?>" placeholder="Gerado no painel do GA4" class="regular-text" />
-            </td>
-        </tr>
-        <tr valign="top">
-            <th scope="row">PageView Server-Side (MP)</th>
-            <td>
-                <label for="ga_enable_pageview_mp">
-                    <input type="checkbox" id="ga_enable_pageview_mp" name="ga_enable_pageview_mp" value="1" <?php checked('1', $ga_pv_mp); ?> />
-                    Ativar envio do evento PageView via Servidor (Measurement Protocol)
-                </label>
-            </td>
-        </tr>
-        <tr valign="top">
-            <th scope="row"><label>Diagnóstico GA4 (Último Envio)</label></th>
-            <td>
-                <textarea readonly style="width: 100%; height: 120px; background: #f0f0f1; border: 1px solid #8c8f94; font-family: monospace; padding: 10px;"><?php echo esc_textarea($last_debug); ?></textarea>
-            </td>
-        </tr>
-    </table>
-<?php
+    return ga_mp_is_configured() && get_option('ga_server_events', '1') === '1';
 }
-add_action('gtm_settings_page_after_fields', 'ga_settings_html');
 
+/** O gtag.js deve ser inserido nas páginas? Desligado = só servidor (Measurement Protocol). */
+function ga_gtag_injected()
+{
+    return get_option('ga_measurement_id') && get_option('ga_inject_gtag', '1') === '1';
+}
 
-// 2. INSERE A TAG GLOBAL DO GA4 NO FRONTEND (Client-Side)
+// -----------------------------------------------------------------------------
+// 1. TAG GLOBAL DO GA4 NO FRONTEND
+// -----------------------------------------------------------------------------
 function ga_add_gtag_head()
 {
-    $ga_id    = get_option('ga_measurement_id');
-    $ga_pv_mp = get_option('ga_enable_pageview_mp', '0');
-    if (empty($ga_id)) return;
+    if (!ga_gtag_injected()) return;
+
+    $ga_id = get_option('ga_measurement_id');
 ?>
     <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=<?php echo esc_attr($ga_id); ?>"></script>
+    <script async src="<?php echo esc_url('https://www.googletagmanager.com/gtag/js?id=' . rawurlencode($ga_id)); ?>"></script>
     <script>
         window.dataLayer = window.dataLayer || [];
 
@@ -74,151 +41,161 @@ function ga_add_gtag_head()
             dataLayer.push(arguments);
         }
         gtag('js', new Date());
-
-        <?php if ($ga_pv_mp === '1'): ?>
-            gtag('config', '<?php echo esc_js($ga_id); ?>', {
-                'send_page_view': false
-            });
-            gtag('event', 'page_view');
-        <?php else: ?>
-            gtag('config', '<?php echo esc_js($ga_id); ?>');
-        <?php endif; ?>
+        gtag('config', '<?php echo esc_js($ga_id); ?>');
     </script>
 <?php
 }
 add_action('wp_head', 'ga_add_gtag_head', 1);
 
-
-// 3. CAPTURA O CLIENT_ID DO GA4 COM CORREÇÃO DE COOKIE
+// -----------------------------------------------------------------------------
+// 2. IDENTIFICADORES DO GA4 (client_id e session_id)
+// -----------------------------------------------------------------------------
 function ga_get_client_id()
 {
-    if (isset($_COOKIE['_ga'])) {
-        $parts = explode('.', sanitize_text_field($_COOKIE['_ga']));
+    $ga = bridge_get_cookie('_ga');
+    if ($ga !== '') {
+        $parts = explode('.', $ga);
         if (count($parts) >= 4) {
             return $parts[2] . '.' . $parts[3];
         }
     }
-    if (!isset($_COOKIE['bridge_ga_client_fallback'])) {
-        $fallback = mt_rand(100000000, 2147483647) . '.' . time();
-        setcookie('bridge_ga_client_fallback', $fallback, time() + (86400 * 30), '/');
-        $_COOKIE['bridge_ga_client_fallback'] = $fallback;
+
+    $fallback = bridge_get_cookie('bridge_ga_client_fallback');
+    if ($fallback === '') {
+        $fallback = wp_rand(100000000, 2147483647) . '.' . time();
+        bridge_set_cookie('bridge_ga_client_fallback', $fallback, 365);
     }
-    return $_COOKIE['bridge_ga_client_fallback'];
+    return $fallback;
 }
 
-
-// 4. FUNÇÃO CORE: ENVIA DADOS PARA O MEASUREMENT PROTOCOL DO GA4
-function ga_send_mp_event($event_name, $event_params = [])
+/** Lê o session_id do cookie _ga_<ID> (formatos GS1 e GS2), para atribuir o evento à sessão. */
+function ga_get_session_id()
 {
-    $ga_id     = get_option('ga_measurement_id');
-    $ga_secret = get_option('ga_api_secret');
+    $ga_id = (string) get_option('ga_measurement_id');
+    if (strpos($ga_id, 'G-') !== 0) return '';
 
-    if (empty($ga_id) || empty($ga_secret)) {
-        update_option('ga_mp_last_debug', 'Erro: Measurement ID ou API Secret estão vazios.');
-        return;
+    $cookie = bridge_get_cookie('_ga_' . substr($ga_id, 2));
+    if ($cookie === '') return '';
+
+    if (strpos($cookie, 'GS1.') === 0) {
+        $parts = explode('.', $cookie);
+        return isset($parts[2]) && ctype_digit($parts[2]) ? $parts[2] : '';
+    }
+    if (strpos($cookie, 'GS2.') === 0 && preg_match('/(?:^GS2\.\d+\.|\$)s(\d+)/', $cookie, $m)) {
+        return $m[1];
+    }
+    return '';
+}
+
+// -----------------------------------------------------------------------------
+// 3. FUNÇÃO CORE: ENVIA EVENTO PARA O MEASUREMENT PROTOCOL
+// -----------------------------------------------------------------------------
+/**
+ * @param string $event_name   Ex.: generate_lead, page_view.
+ * @param array  $event_params Parâmetros do evento.
+ * @param array  $args         blocking (bool), log (bool), debug (bool = endpoint de validação).
+ * @return array Resultado de bridge_http_post_json() + payload.
+ */
+function ga_send_mp_event($event_name, $event_params = [], $args = [])
+{
+    $args = wp_parse_args($args, ['blocking' => true, 'log' => true, 'debug' => false]);
+
+    $ga_id     = (string) get_option('ga_measurement_id');
+    $ga_secret = (string) get_option('ga_api_secret');
+
+    if ($ga_id === '' || $ga_secret === '') {
+        $result = ['ok' => false, 'status' => 0, 'body' => '', 'error' => 'Measurement ID ou API Secret estão vazios.'];
+        if ($args['log']) bridge_log_debug('ga_mp_last_debug', 'Erro: ' . $result['error']);
+        return $result;
     }
 
-    $utms = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
-    foreach ($utms as $utm) {
-        if (isset($_COOKIE['gtm_' . $utm]) && !isset($event_params[str_replace('utm_', '', $utm)])) {
-            $event_params[str_replace('utm_', '', $utm)] = sanitize_text_field($_COOKIE['gtm_' . $utm]);
-        }
+    // UTMs viram source/medium/campaign/term/content
+    foreach (bridge_get_utms(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content']) as $key => $value) {
+        $param = substr($key, 4);
+        if (!isset($event_params[$param])) $event_params[$param] = $value;
+    }
+
+    $session_id = ga_get_session_id();
+    if ($session_id !== '' && !isset($event_params['session_id'])) {
+        $event_params['session_id'] = $session_id;
+    }
+    if (!isset($event_params['engagement_time_msec'])) {
+        $event_params['engagement_time_msec'] = 100;
     }
 
     $payload = [
         'client_id' => ga_get_client_id(),
-        'events'    => [
-            [
-                'name'   => $event_name,
-                'params' => $event_params
-            ]
-        ]
+        'events'    => [['name' => $event_name, 'params' => $event_params]],
     ];
+    $payload = apply_filters('bridge_ga4_mp_payload', $payload, $event_name);
 
-    $url = "https://www.google-analytics.com/mp/collect?measurement_id={$ga_id}&api_secret={$ga_secret}";
-    $is_pageview = ($event_name === 'page_view');
+    $endpoint = $args['debug'] ? 'https://www.google-analytics.com/debug/mp/collect' : 'https://www.google-analytics.com/mp/collect';
+    $url      = add_query_arg(['measurement_id' => rawurlencode($ga_id), 'api_secret' => rawurlencode($ga_secret)], $endpoint);
 
-    $response = wp_remote_post($url, [
-        'body'      => wp_json_encode($payload),
-        'headers'   => ['Content-Type' => 'application/json'],
-        'timeout'   => 15,
-        'blocking'  => true,
-        'sslverify' => false
-    ]);
+    $result = bridge_http_post_json($url, $payload, $args['blocking']);
+    $result['payload'] = $payload;
 
-    if (is_wp_error($response)) {
-        update_option('ga_mp_last_debug', 'Erro WP_Remote: ' . $response->get_error_message());
-    } else {
-        $status = wp_remote_retrieve_response_code($response);
-        $body = wp_remote_retrieve_body($response);
-        $payload_json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-
-        $debug_msg = "STATUS HTTP: {$status} (204 indica sucesso no GA4)\n\nPAYLOAD ENVIADO:\n{$payload_json}";
-        if (!empty($body)) {
-            $debug_msg .= "\n\nRESPOSTA:\n{$body}";
-        }
-        update_option('ga_mp_last_debug', $debug_msg);
+    if ($args['log']) {
+        $log = $result['error'] !== ''
+            ? 'Erro de conexão: ' . $result['error']
+            : sprintf('STATUS HTTP: %d %s', $result['status'], $result['ok'] ? '(OK — o GA4 responde 204 em caso de sucesso)' : '(FALHA)');
+        $log .= "\n\nPAYLOAD ENVIADO:\n" . bridge_pretty_json($payload);
+        if ($result['body'] !== '') $log .= "\n\nRESPOSTA:\n" . $result['body'];
+        bridge_log_debug('ga_mp_last_debug', $log);
     }
+
+    return $result;
 }
 
-
-// 5. DISPARO DE PAGEVIEW SERVER-SIDE NO GA4
+// -----------------------------------------------------------------------------
+// 4. PAGE_VIEW SERVER-SIDE
+// -----------------------------------------------------------------------------
 function ga_handle_pageview_mp()
 {
-    $ga_pv_mp = get_option('ga_enable_pageview_mp', '0');
-    if ($ga_pv_mp !== '1' || is_admin()) return;
+    if (get_option('ga_enable_pageview_mp', '0') !== '1' || !ga_mp_enabled() || !bridge_is_trackable_pageview()) return;
 
-    $page_title = wp_get_document_title();
-    $page_location = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://$_SERVER[HTTP_HOST]$_SERVER[REQUEST_URI]";
-
+    // Não bloqueante e sem log: não atrasa a página nem escreve no banco a cada visita
     ga_send_mp_event('page_view', [
-        'page_title'    => $page_title,
-        'page_location' => $page_location
-    ]);
+        'page_title'    => wp_get_document_title(),
+        'page_location' => bridge_get_current_url(),
+    ], ['blocking' => false, 'log' => false]);
 }
-add_action('wp', 'ga_handle_pageview_mp');
+add_action('template_redirect', 'ga_handle_pageview_mp', 99);
 
-
-// 6. INTEGRAÇÕES SERVER-SIDE: WPFORMS & CF7 (Gera Lead)
-function ga_mp_wpforms_handler($fields, $entry, $form_data, $entry_id)
+// -----------------------------------------------------------------------------
+// 5. LEADS DOS FORMULÁRIOS
+// -----------------------------------------------------------------------------
+function ga_send_lead($form_id, $form_name)
 {
-    $forms_ativos = get_option('bridge_active_forms', []);
-    if (!is_array($forms_ativos) || !in_array('wpforms', $forms_ativos)) return;
+    if (!ga_mp_enabled()) return;
 
     ga_send_mp_event('generate_lead', [
-        'form_id'   => $form_data['id'] ?? 'wpforms',
-        'form_name' => $form_data['settings']['form_title'] ?? 'Formulário'
+        'form_id'       => (string) $form_id,
+        'form_name'     => (string) $form_name,
+        'page_location' => bridge_get_source_url(),
     ]);
+}
+
+function ga_mp_wpforms_handler($fields, $entry, $form_data, $entry_id)
+{
+    if (!bridge_is_form_active('wpforms')) return;
+    ga_send_lead($form_data['id'] ?? 'wpforms', $form_data['settings']['form_title'] ?? 'WPForms');
 }
 add_action('wpforms_process_complete', 'ga_mp_wpforms_handler', 10, 4);
 
 function ga_mp_cf7_handler($contact_form, $result)
 {
-    $forms_ativos = get_option('bridge_active_forms', []);
-    if (!is_array($forms_ativos) || !in_array('cf7', $forms_ativos)) return;
-
-    if (in_array($result['status'], ['validation_failed', 'acceptance_missing', 'spam'])) {
-        return;
-    }
-    ga_send_mp_event('generate_lead', [
-        'form_id'   => $contact_form->id(),
-        'form_name' => $contact_form->title()
-    ]);
+    if (!bridge_is_form_active('cf7') || !bridge_cf7_status_ok($result)) return;
+    ga_send_lead($contact_form->id(), $contact_form->title());
 }
 add_action('wpcf7_submit', 'ga_mp_cf7_handler', 10, 2);
 
-
 function ga_mp_elementor_handler($record, $handler)
 {
-    $forms_ativos = get_option('bridge_active_forms', []);
-    if (!is_array($forms_ativos) || !in_array('elementor', $forms_ativos)) return;
+    if (!bridge_is_form_active('elementor')) return;
 
     $form_name = $record->get_form_settings('form_name');
     $form_id   = $record->get_form_settings('id');
-
-    ga_send_mp_event('generate_lead', [
-        'form_id'   => !empty($form_id) ? $form_id : 'elementor_form',
-        'form_name' => !empty($form_name) ? $form_name : 'Formulário Elementor'
-    ]);
+    ga_send_lead($form_id ?: 'elementor_form', $form_name ?: 'Formulário Elementor');
 }
 add_action('elementor_pro/forms/new_record', 'ga_mp_elementor_handler', 10, 2);
